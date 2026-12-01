@@ -34,15 +34,25 @@ for(let i=0;i<16;i++){
 }
 const walker=new T.Group();scene.add(walker);
 const clock=new T.Clock();let mixer,angle=0,playing=true;
-const radius=4, speed=.62, focus=new T.Vector3(),delta=new T.Vector3();
+const radius=4, speed=.62, characterHeight=1.55, focus=new T.Vector3(),delta=new T.Vector3();
 function place(){walker.position.set(radius*Math.cos(angle),0,radius*Math.sin(angle));walker.rotation.y=-angle;}
-place();focus.copy(walker.position);focus.y=.9;controls.target.copy(focus);camera.position.copy(focus).add(new T.Vector3(2.15,.42,3.0));
+place();focus.copy(walker.position);focus.y=characterHeight/2;controls.target.copy(focus);camera.position.copy(focus).add(new T.Vector3(2.7,.68,3.65));
 new GLTFLoader().load('./walking.glb',g=>{
  const actor=g.scene,clip=T.AnimationClip.findByName(g.animations,'Walking');
  if(!clip){status.textContent='В файле отсутствует ходьба';return}
- walker.add(actor);const box=new T.Box3().setFromObject(actor,true);
- const scale=1.70/(box.max.y-box.min.y);actor.scale.multiplyScalar(scale);actor.position.y-=box.min.y*scale;
- mixer=new T.AnimationMixer(actor);mixer.clipAction(clip).setDuration(1.65).play();
+ const modelRoot=new T.Group();
+ walker.add(modelRoot);
+ modelRoot.add(actor);
+ mixer=new T.AnimationMixer(actor);
+ mixer.clipAction(clip).setDuration(1.65).play();
+ mixer.update(0);
+
+ // Measure the skinned mesh after the first walking pose and bone transforms are applied.
+ walker.updateMatrixWorld(true);
+ const bounds=new T.Box3().setFromObject(actor,true);
+ const scale=characterHeight/(bounds.max.y-bounds.min.y);
+ modelRoot.scale.setScalar(scale);
+ modelRoot.position.y=-bounds.min.y*scale;
  status.textContent='';pause.hidden=false;
 },e=>{if(e.total)status.textContent='Загрузка '+Math.floor(100*e.loaded/e.total)+'%'},()=>{status.textContent='Ошибка загрузки модели. Обновите страницу.'});
 pause.onclick=()=>{playing=!playing;pause.textContent=playing?'Пауза':'Продолжить'};
@@ -50,7 +60,7 @@ renderer.setAnimationLoop(()=>{
  const dt=Math.min(.05,clock.getDelta());
  if(mixer&&playing){
   mixer.update(dt);angle+=dt*speed/radius;place();
-  delta.copy(walker.position);delta.y=.9;delta.sub(focus);focus.add(delta);controls.target.add(delta);camera.position.add(delta);
+  delta.copy(walker.position);delta.y=characterHeight/2;delta.sub(focus);focus.add(delta);controls.target.add(delta);camera.position.add(delta);
  }
  controls.update();renderer.render(scene,camera);
 });
