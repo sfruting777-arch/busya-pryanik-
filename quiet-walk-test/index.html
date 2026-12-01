@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Тихий двор · Проверка ходьбы</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#d7e3dc;font:16px system-ui;color:#172e29}canvas{display:block;touch-action:none}button{position:fixed;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);padding:12px 25px;border:0;border-radius:30px;background:#233e34;color:white;font:inherit}output{position:fixed;top:20px;left:50%;transform:translateX(-50%);padding:9px 16px;border-radius:20px;background:#fff}output:empty{display:none}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"}}</script>
+<body><output id="status" role="status">Загрузка двора…</output><button id="pause" hidden>Пауза</button>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const status=document.querySelector('output'), pause=document.querySelector('button');
+const scene=new T.Scene(), sky=0xdce9e5;
+scene.background=new T.Color(sky);scene.fog=new T.Fog(sky,12,32);
+const renderer=new T.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(renderer.domElement);
+const camera=new T.PerspectiveCamera(36,1,.04,70);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enablePan=false;controls.enableDamping=true;controls.minDistance=1.5;controls.maxDistance=8;controls.maxPolarAngle=Math.PI*.48;
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
+addEventListener('resize',resize);resize();
+scene.add(new T.HemisphereLight(0xfffaf0,0x849779,2.1));
+const sun=new T.DirectionalLight(0xffe6c8,2);sun.position.set(4,8,2);scene.add(sun);
+function shape(geometry,color,x,y,z){
+ const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({color,roughness:.94}));mesh.position.set(x,y,z);scene.add(mesh);return mesh;
+}
+function disc(radius,height,color,y){return shape(new T.CylinderGeometry(radius,radius,height,96),color,0,y,0)}
+disc(32,.1,0x93aa81,-.08);disc(4.65,.06,0xd7c8ac,-.03);disc(3.35,.04,0xa4b68e,.008);
+for(let i=0;i<16;i++){
+ const a=i*Math.PI/8,x=Math.cos(a)*8,z=Math.sin(a)*8;
+ shape(new T.CylinderGeometry(.13,.19,2,9),0x89715c,x,.98,z);
+ const crown=shape(new T.IcosahedronGeometry(1.05,1),i%2?0x769579:0x688d70,x,2.5,z);crown.scale.y=1.25;
+}
+const walker=new T.Group();scene.add(walker);
+const clock=new T.Clock();let mixer,angle=0,playing=true;
+const radius=4, speed=.62, focus=new T.Vector3(),delta=new T.Vector3();
+function place(){walker.position.set(radius*Math.cos(angle),0,radius*Math.sin(angle));walker.rotation.y=-angle;}
+place();focus.copy(walker.position);focus.y=.9;controls.target.copy(focus);camera.position.copy(focus).add(new T.Vector3(2.15,.42,3.0));
+new GLTFLoader().load('./walking.glb',g=>{
+ const actor=g.scene,clip=T.AnimationClip.findByName(g.animations,'Walking');
+ if(!clip){status.textContent='В файле отсутствует ходьба';return}
+ walker.add(actor);const box=new T.Box3().setFromObject(actor,true);
+ const scale=1.70/(box.max.y-box.min.y);actor.scale.multiplyScalar(scale);actor.position.y-=box.min.y*scale;
+ mixer=new T.AnimationMixer(actor);mixer.clipAction(clip).setDuration(1.65).play();
+ status.textContent='';pause.hidden=false;
+},e=>{if(e.total)status.textContent='Загрузка '+Math.floor(100*e.loaded/e.total)+'%'},()=>{status.textContent='Ошибка загрузки модели. Обновите страницу.'});
+pause.onclick=()=>{playing=!playing;pause.textContent=playing?'Пауза':'Продолжить'};
+renderer.setAnimationLoop(()=>{
+ const dt=Math.min(.05,clock.getDelta());
+ if(mixer&&playing){
+  mixer.update(dt);angle+=dt*speed/radius;place();
+  delta.copy(walker.position);delta.y=.9;delta.sub(focus);focus.add(delta);controls.target.add(delta);camera.position.add(delta);
+ }
+ controls.update();renderer.render(scene,camera);
+});
+</script></body></html>
