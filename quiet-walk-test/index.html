@@ -34,9 +34,39 @@ for(let i=0;i<16;i++){
 }
 const walker=new T.Group();scene.add(walker);
 const clock=new T.Clock();let mixer,angle=0,playing=true;
-const radius=4, speed=.62, characterHeight=1.55, focus=new T.Vector3(),delta=new T.Vector3();
+const radius=4, speed=.36, characterHeight=1.55, focus=new T.Vector3(),delta=new T.Vector3();
 function place(){walker.position.set(radius*Math.cos(angle),0,radius*Math.sin(angle));walker.rotation.y=-angle;}
 place();focus.copy(walker.position);focus.y=characterHeight/2;controls.target.copy(focus);camera.position.copy(focus).add(new T.Vector3(2.7,.68,3.65));
+function softenWalk(actor, original){
+ const clip=original.clone();
+ const pose=new T.Quaternion();
+ for(const track of clip.tracks){
+  const {nodeName,propertyName}=T.PropertyBinding.parseTrackName(track.name);
+  const bone=actor.getObjectByName(nodeName);
+  if(!bone?.isBone)continue;
+  const values=track.values;
+  if(propertyName==='quaternion'){
+   const rest=bone.quaternion;
+   const lowerLegMotion=/(UpLeg|Leg|Foot)$/.test(nodeName);
+   const smallMotion=/(Hand|ToeBase|Toe_End|Hips)$/.test(nodeName);
+   const amount=lowerLegMotion ? .42 : smallMotion ? .22 : .35;
+   for(let i=0;i<values.length;i+=4){
+    pose.fromArray(values,i);
+    const weight=pose.dot(rest)<0?-amount:amount;
+    pose.set(
+     (1-amount)*rest.x+weight*pose.x,
+     (1-amount)*rest.y+weight*pose.y,
+     (1-amount)*rest.z+weight*pose.z,
+     (1-amount)*rest.w+weight*pose.w
+    ).normalize().toArray(values,i);
+   }
+  }else if(propertyName==='position'){
+   const rest=bone.position.toArray();
+   for(let i=0;i<values.length;i++)values[i]=T.MathUtils.lerp(rest[i%3],values[i],.35);
+  }
+ }
+ return clip;
+}
 new GLTFLoader().load('./walking.glb',g=>{
  const actor=g.scene,clip=T.AnimationClip.findByName(g.animations,'Walking');
  if(!clip){status.textContent='В файле отсутствует ходьба';return}
@@ -44,7 +74,7 @@ new GLTFLoader().load('./walking.glb',g=>{
  walker.add(modelRoot);
  modelRoot.add(actor);
  mixer=new T.AnimationMixer(actor);
- mixer.clipAction(clip).setDuration(1.65).play();
+ mixer.clipAction(softenWalk(actor,clip)).setDuration(1.65).play();
  mixer.update(0);
 
  // Measure the skinned mesh after the first walking pose and bone transforms are applied.
